@@ -8,10 +8,17 @@
 import Foundation
 import Observation
 
+struct AppContainer: Identifiable {
+    let id: String
+    let name: String
+    let dataURL: URL
+}
+
 struct Simulator: Identifiable {
     let id: String
     let name: String
     let state: String
+    let apps: [AppContainer]
 
     var directoryURL: URL {
         FileManager.default.homeDirectoryForCurrentUser
@@ -49,13 +56,54 @@ class SimulatorService {
             else { continue }
 
             let runtime = formatRuntime(plist.runtime)
-            let sim = Simulator(id: plist.UDID, name: plist.name, state: formatState(plist.state))
+            let apps = loadApps(deviceDir: udidURL)
+            let sim = Simulator(id: plist.UDID, name: plist.name, state: formatState(plist.state), apps: apps)
             byRuntime[runtime, default: []].append(sim)
         }
 
         return byRuntime
             .map { (runtime: $0.key, simulators: $0.value.sorted { $0.name < $1.name }) }
             .sorted { $0.runtime > $1.runtime }
+    }
+
+    nonisolated private static func loadApps(deviceDir: URL) -> [AppContainer] {
+        let fm = FileManager.default
+        let containersDir = deviceDir.appendingPathComponent("data/Containers")
+        let bundleBase = containersDir.appendingPathComponent("Bundle/Application")
+        let dataBase = containersDir.appendingPathComponent("Data/Application")
+
+        // Build map of bundleID -> dataURL
+        var bundleIDToDataURL: [String: URL] = [:]
+        if let dataUUIDs = try? fm.contentsOfDirectory(at: dataBase, includingPropertiesForKeys: nil) {
+            for dataUUID in dataUUIDs {
+                let metaURL = dataUUID.appendingPathComponent(".com.apple.mobile_container_manager.metadata.plist")
+                if let data = try? Data(contentsOf: metaURL),
+                   let plist = try? PropertyListDecoder().decode(ContainerMetadata.self, from: data) {
+                    bundleIDToDataURL[plist.MCMMetadataIdentifier] = dataUUID
+                }
+            }
+        }
+
+        guard let bundleUUIDs = try? fm.contentsOfDirectory(at: bundleBase, includingPropertiesForKeys: nil) else {
+            return []
+        }
+
+        var apps: [AppContainer] = []
+        for bundleUUID in bundleUUIDs {
+            guard let contents = try? fm.contentsOfDirectory(at: bundleUUID, includingPropertiesForKeys: nil),
+                  let appDir = contents.first(where: { $0.pathExtension == "app" }) else { continue }
+
+            let appName = appDir.deletingPathExtension().lastPathComponent
+
+            let metaURL = bundleUUID.appendingPathComponent(".com.apple.mobile_container_manager.metadata.plist")
+            guard let data = try? Data(contentsOf: metaURL),
+                  let plist = try? PropertyListDecoder().decode(ContainerMetadata.self, from: data),
+                  let dataURL = bundleIDToDataURL[plist.MCMMetadataIdentifier] else { continue }
+
+            apps.append(AppContainer(id: bundleUUID.lastPathComponent, name: appName, dataURL: dataURL))
+        }
+
+        return apps.sorted { $0.name < $1.name }
     }
 
     nonisolated private static func formatRuntime(_ key: String) -> String {
@@ -76,6 +124,10 @@ class SimulatorService {
         default: return "Unknown"
         }
     }
+}
+
+private struct ContainerMetadata: Decodable {
+    let MCMMetadataIdentifier: String
 }
 
 private struct DevicePlist: Decodable {

@@ -20,10 +20,16 @@ struct MenuBarView: View {
                 ForEach(service.groups, id: \.runtime) { group in
                     Section(group.runtime) {
                         ForEach(group.simulators) { sim in
-                            Button {
-                                NSWorkspace.shared.open(sim.directoryURL)
-                            } label: {
-                                Text("\(sim.name) (\(sim.state))")
+                            Menu("\(sim.name) (\(sim.state))") {
+                                if sim.apps.isEmpty {
+                                    Text("No apps installed")
+                                } else {
+                                    ForEach(sim.apps) { app in
+                                        Button(app.name) {
+                                            NSWorkspace.shared.open(app.dataURL)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
