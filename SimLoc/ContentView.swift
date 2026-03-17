@@ -14,7 +14,7 @@ struct MenuBarView: View {
     var body: some View {
         Group {
             if service.groups.isEmpty {
-                Text("読み込み中...")
+                Text("Loading...")
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(service.groups, id: \.runtime) { group in
@@ -29,12 +29,12 @@ struct MenuBarView: View {
                     }
                 }
                 Divider()
-                Button("更新") {
+                Button("Refresh") {
                     service.fetch()
                 }
             }
             Divider()
-            Button("終了") {
+            Button("Quit") {
                 NSApplication.shared.terminate(nil)
             }
         }
