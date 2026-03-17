@@ -6,19 +6,40 @@
 //
 
 import SwiftUI
+import AppKit
 
-struct ContentView: View {
+struct MenuBarView: View {
+    @State private var service = SimulatorService()
+
     var body: some View {
-        VStack {
-            Image(systemName: "globe")
-                .imageScale(.large)
-                .foregroundStyle(.tint)
-            Text("Hello, world!")
+        Group {
+            if service.groups.isEmpty {
+                Text("読み込み中...")
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(service.groups, id: \.runtime) { group in
+                    Section(group.runtime) {
+                        ForEach(group.simulators) { sim in
+                            Button {
+                                NSWorkspace.shared.open(sim.directoryURL)
+                            } label: {
+                                Text("\(sim.name) (\(sim.state))")
+                            }
+                        }
+                    }
+                }
+                Divider()
+                Button("更新") {
+                    service.fetch()
+                }
+            }
+            Divider()
+            Button("終了") {
+                NSApplication.shared.terminate(nil)
+            }
         }
-        .padding()
+        .onAppear {
+            service.fetch()
+        }
     }
-}
-
-#Preview {
-    ContentView()
 }

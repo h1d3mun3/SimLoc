@@ -10,8 +10,9 @@ import SwiftUI
 @main
 struct SimLocApp: App {
     var body: some Scene {
-        WindowGroup {
-            ContentView()
+        MenuBarExtra("SimLoc", systemImage: "iphone") {
+            MenuBarView()
         }
+        .menuBarExtraStyle(.menu)
     }
 }
