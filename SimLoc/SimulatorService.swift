@@ -31,31 +31,31 @@ class SimulatorService {
     }
 
     nonisolated static func loadSimulators() async -> [(runtime: String, simulators: [Simulator])] {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
-        process.arguments = ["simctl", "list", "devices", "--json"]
+        let devicesDir = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Developer/CoreSimulator/Devices")
 
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = Pipe()
+        guard let udids = try? FileManager.default.contentsOfDirectory(
+            at: devicesDir, includingPropertiesForKeys: nil
+        ) else { return [] }
 
-        guard (try? process.run()) != nil else { return [] }
-        process.waitUntilExit()
+        var byRuntime: [String: [Simulator]] = [:]
 
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        guard let output = try? JSONDecoder().decode(SimctlOutput.self, from: data) else { return [] }
+        for udidURL in udids {
+            let plistURL = udidURL.appendingPathComponent("device.plist")
+            guard
+                let data = try? Data(contentsOf: plistURL),
+                let plist = try? PropertyListDecoder().decode(DevicePlist.self, from: data),
+                !plist.isDeleted
+            else { continue }
 
-        var result: [(runtime: String, simulators: [Simulator])] = []
-        for (key, devices) in output.devices {
-            let runtime = formatRuntime(key)
-            let sims = devices
-                .filter { !($0.isDeleted ?? false) }
-                .map { Simulator(id: $0.udid, name: $0.name, state: $0.state) }
-            if !sims.isEmpty {
-                result.append((runtime: runtime, simulators: sims))
-            }
+            let runtime = formatRuntime(plist.runtime)
+            let sim = Simulator(id: plist.UDID, name: plist.name, state: formatState(plist.state))
+            byRuntime[runtime, default: []].append(sim)
         }
-        return result.sorted { $0.runtime > $1.runtime }
+
+        return byRuntime
+            .map { (runtime: $0.key, simulators: $0.value.sorted { $0.name < $1.name }) }
+            .sorted { $0.runtime > $1.runtime }
     }
 
     nonisolated private static func formatRuntime(_ key: String) -> String {
@@ -68,15 +68,33 @@ class SimulatorService {
         }
         return name
     }
+
+    nonisolated private static func formatState(_ state: Int) -> String {
+        switch state {
+        case 1: return "Shutdown"
+        case 3: return "Booted"
+        default: return "Unknown"
+        }
+    }
 }
 
-private struct SimctlOutput: Decodable {
-    let devices: [String: [SimctlDevice]]
-}
-
-private struct SimctlDevice: Decodable {
-    let udid: String
+private struct DevicePlist: Decodable {
+    let UDID: String
     let name: String
-    let state: String
-    let isDeleted: Bool?
+    let runtime: String
+    let state: Int
+    let isDeleted: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case UDID, name, runtime, state, isDeleted
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        UDID = try c.decode(String.self, forKey: .UDID)
+        name = try c.decode(String.self, forKey: .name)
+        runtime = try c.decode(String.self, forKey: .runtime)
+        state = try c.decode(Int.self, forKey: .state)
+        isDeleted = (try? c.decode(Bool.self, forKey: .isDeleted)) ?? false
+    }
 }
