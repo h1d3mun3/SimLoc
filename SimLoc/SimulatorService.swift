@@ -37,6 +37,22 @@ class SimulatorService {
         }
     }
 
+    func deleteSimulators(_ simulators: [Simulator]) async {
+        let shutdownIDs = simulators
+            .filter { $0.state == "Shutdown" }
+            .map { $0.id }
+        guard !shutdownIDs.isEmpty else { return }
+
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
+        process.arguments = ["simctl", "delete"] + shutdownIDs
+        try? process.run()
+        process.waitUntilExit()
+
+        let result = await Self.loadSimulators()
+        await MainActor.run { groups = result }
+    }
+
     nonisolated static func loadSimulators() async -> [(runtime: String, simulators: [Simulator])] {
         let devicesDir = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Developer/CoreSimulator/Devices")
