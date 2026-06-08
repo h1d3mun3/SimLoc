@@ -30,6 +30,10 @@ struct MenuBarView: View {
                                         }
                                     }
                                 }
+                                Divider()
+                                Button("Open Simulator Folder") {
+                                    NSWorkspace.shared.open(sim.directoryURL)
+                                }
                             }
                         }
                     }
