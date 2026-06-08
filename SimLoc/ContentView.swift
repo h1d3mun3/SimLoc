@@ -36,7 +36,6 @@ struct MenuBarView: View {
                                 }
                             }
                         }
-                        Divider()
                         Button("Delete All \(group.runtime) Simulators…") {
                             confirmDeleteRuntime(group.runtime, simulators: group.simulators)
                         }
