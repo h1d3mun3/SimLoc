@@ -36,6 +36,10 @@ struct MenuBarView: View {
                                 }
                             }
                         }
+                        Divider()
+                        Button("Delete All \(group.runtime) Simulators…") {
+                            confirmDeleteRuntime(group.runtime, simulators: group.simulators)
+                        }
                     }
                 }
                 Divider()
@@ -50,6 +54,28 @@ struct MenuBarView: View {
         }
         .onAppear {
             service.fetch()
+        }
+    }
+
+    private func confirmDeleteRuntime(_ runtime: String, simulators: [Simulator]) {
+        let shutdownCount = simulators.filter { $0.state == "Shutdown" }.count
+        let bootedCount = simulators.filter { $0.state == "Booted" }.count
+
+        let alert = NSAlert()
+        alert.messageText = "Delete all \(runtime) simulators?"
+        var info = "\(shutdownCount) simulator(s) will be permanently deleted."
+        if bootedCount > 0 {
+            info += "\n\(bootedCount) booted simulator(s) will be skipped."
+        }
+        alert.informativeText = info
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Delete")
+        alert.addButton(withTitle: "Cancel")
+
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        Task {
+            await service.deleteSimulators(simulators)
         }
     }
 }
